@@ -42,8 +42,21 @@ namespace SourceFork.ViewModels
                     _sharedData.ActiveTabIndex = value;
                     OnPropertyChanged(nameof(ActiveTabIndex));
 
-                    if (DiffContext == null)
+                    if (value != 1)
+                    {
+                        // Large payloads should not stay alive while the basic info or the
+                        // file list is shown. Small diffs are cheap to keep for instant switching.
+                        if (DiffContext?.IsLargeContent == true || DiffContext?.IsLoadingContent == true)
+                            DiffContext.ReleaseContent();
+                    }
+                    else if (DiffContext == null)
+                    {
                         UpdateDetails();
+                    }
+                    else
+                    {
+                        DiffContext.RestoreContent();
+                    }
                 }
             }
         }
@@ -537,6 +550,16 @@ namespace SourceFork.ViewModels
                     });
                 }
             }, token);
+        }
+
+        public bool ReleaseDiffContent()
+        {
+            return DiffContext?.ReleaseContent() == true;
+        }
+
+        public void RestoreDiffContent()
+        {
+            DiffContext?.RestoreContent();
         }
 
         private void UpdateDetails()

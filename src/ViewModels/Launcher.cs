@@ -690,6 +690,14 @@ namespace SourceFork.ViewModels
             if (_ignoreIndexChange)
                 return;
 
+            var activeRepository = _activePage?.Data as Repository;
+            if (!ReferenceEquals(_activeRepository, activeRepository))
+            {
+                _activeRepository?.Deactivate();
+                _activeRepository = activeRepository;
+                _activeRepository?.Activate();
+            }
+
             if (_activePage is { Data: Repository repo })
             {
                 Preferences.Instance.ActiveRepositoryPath = repo.FullPath;
@@ -815,6 +823,7 @@ namespace SourceFork.ViewModels
         }
 
         private bool _isRefreshingRepositoryStatuses;
+        private Repository _activeRepository;
         private readonly List<string> _tagFilters = [];
         private RepositoryListRow _selectedRow;
         private LauncherPage _activePage;

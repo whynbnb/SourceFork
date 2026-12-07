@@ -530,8 +530,32 @@ namespace SourceFork.ViewModels
             RefreshAll();
         }
 
+        public void Activate()
+        {
+            _histories?.RestoreDetailContent();
+            _workingCopy?.RestoreDetailContent();
+        }
+
+        public void Deactivate()
+        {
+            var released = _histories?.ReleaseDetailContent() == true;
+            released |= _workingCopy?.ReleaseDetailContent() == true;
+
+            if (released)
+            {
+                // A text diff can hold hundreds of megabytes for large files. Ask the runtime
+                // for a background collection so inactive tabs do not keep their diff payloads.
+                Dispatcher.UIThread.Post(
+                    () => GC.Collect(2, GCCollectionMode.Optimized, false),
+                    DispatcherPriority.Background);
+            }
+        }
+
         public void Close()
         {
+            _histories?.ReleaseDetailContent();
+            _workingCopy?.ReleaseDetailContent();
+
             var commitMessage = _workingCopy.CommitMessage;
             if (!string.IsNullOrEmpty(commitMessage) && _workingCopy.InProgressContext != null)
             {

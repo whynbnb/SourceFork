@@ -126,6 +126,33 @@ namespace SourceFork.ViewModels
             }
         }
 
+        public bool ReleaseDetailContent()
+        {
+            return _detailContext switch
+            {
+                CommitDetail detail => detail.ReleaseDiffContent(),
+                RevisionCompare compare => compare.ReleaseDiffContent(),
+                Compare compare => compare.ReleaseDiffContent(),
+                _ => false,
+            };
+        }
+
+        public void RestoreDetailContent()
+        {
+            switch (_detailContext)
+            {
+                case CommitDetail detail:
+                    detail.RestoreDiffContent();
+                    break;
+                case RevisionCompare compare:
+                    compare.RestoreDiffContent();
+                    break;
+                case Compare compare:
+                    compare.RestoreDiffContent();
+                    break;
+            }
+        }
+
         public Models.Bisect Bisect
         {
             get => _bisect;

@@ -96,6 +96,16 @@ namespace SourceFork.ViewModels
             private set => SetProperty(ref _diffContext, value);
         }
 
+        public bool ReleaseDiffContent()
+        {
+            return DiffContext?.ReleaseContent() == true;
+        }
+
+        public void RestoreDiffContent()
+        {
+            DiffContext?.RestoreContent();
+        }
+
         public RevisionCompare(Repository repo, Models.Commit startPoint, Models.Commit endPoint)
         {
             _repo = repo;

@@ -239,6 +239,17 @@ namespace SourceFork.ViewModels
             private set => SetProperty(ref _detailContext, value);
         }
 
+        public bool ReleaseDetailContent()
+        {
+            return _detailContext is DiffContext diff && diff.ReleaseContent();
+        }
+
+        public void RestoreDetailContent()
+        {
+            if (_detailContext is DiffContext diff)
+                diff.RestoreContent();
+        }
+
         public string CommitMessage
         {
             get => _commitMessage;

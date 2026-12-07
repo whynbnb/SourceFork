@@ -1,6 +1,8 @@
 ﻿using System;
 using System.IO;
 using System.Threading.Tasks;
+
+using Avalonia;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -90,6 +92,46 @@ namespace SourceFork.ViewModels
             new Commands.DiffTool(_repo, _option).Open();
         }
 
+        public bool IsLargeContent
+        {
+            get
+            {
+                return (Content is TextDiffContext { Data: { } data } && data.Lines.Count >= 2000) ||
+                       Content is Models.ImageDiff;
+            }
+        }
+
+        public bool IsLoadingContent => _isLoadingContent;
+
+        /// <summary>
+        /// Drops the generated diff payload (which can be very large for big files) while
+        /// keeping the options and view state so it can be regenerated on demand.
+        /// </summary>
+        public bool ReleaseContent()
+        {
+            if (Content == null && !_isLoadingContent)
+                return false;
+
+            if (Content is TextDiffContext context)
+                _savedScrollOffset = context.ScrollOffset;
+
+            _isContentReleased = true;
+            _contentVersion++;
+            _isLoadingContent = false;
+            Content = null;
+            _info = null;
+            return true;
+        }
+
+        public void RestoreContent()
+        {
+            if (!_isContentReleased)
+                return;
+
+            _isContentReleased = false;
+            LoadContent();
+        }
+
         public void CheckSettings()
         {
             var pref = Preferences.Instance;
@@ -116,8 +158,12 @@ namespace SourceFork.ViewModels
 
         private void LoadContent()
         {
+            _isContentReleased = false;
+
             if (_option.Path.EndsWith('/'))
             {
+                _contentVersion++;
+                _isLoadingContent = false;
                 OldMode = 0;
                 NewMode = 160000;
                 IsTextDiff = false;
@@ -126,6 +172,9 @@ namespace SourceFork.ViewModels
                 _info = null;
                 return;
             }
+
+            var version = ++_contentVersion;
+            _isLoadingContent = true;
 
             Task.Run(async () =>
             {
@@ -139,8 +188,18 @@ namespace SourceFork.ViewModels
                     .ConfigureAwait(false);
 
                 var info = new Info(_option, numLines, ignoreWhitespace, latest);
-                if (_info != null && info.IsSame(_info))
+                if (version != _contentVersion)
                     return;
+
+                if (Content != null && _info != null && info.IsSame(_info))
+                {
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (version == _contentVersion)
+                            _isLoadingContent = false;
+                    });
+                    return;
+                }
 
                 _info = info;
 
@@ -180,6 +239,10 @@ namespace SourceFork.ViewModels
 
                 Dispatcher.UIThread.Post(() =>
                 {
+                    if (version != _contentVersion)
+                        return;
+
+                    _isLoadingContent = false;
                     OldMode = latest.OldMode;
                     NewMode = latest.NewMode;
 
@@ -188,10 +251,19 @@ namespace SourceFork.ViewModels
                         IsTextDiff = true;
                         IsIgnoreWhitespaceVisible = true;
 
+                        TextDiffContext context;
                         if (Preferences.Instance.UseSideBySideDiff && !cur.IsNewOrDeletedFile)
-                            Content = new TwoSideTextDiff(_option, cur, _content as TextDiffContext);
+                            context = new TwoSideTextDiff(_option, cur, _content as TextDiffContext);
                         else
-                            Content = new CombinedTextDiff(_option, cur, _content as TextDiffContext);
+                            context = new CombinedTextDiff(_option, cur, _content as TextDiffContext);
+
+                        if (_savedScrollOffset is { } offset)
+                        {
+                            context.ScrollOffset = offset;
+                            _savedScrollOffset = null;
+                        }
+
+                        Content = context;
                     }
                     else
                     {
@@ -390,5 +462,9 @@ namespace SourceFork.ViewModels
         private bool _isIgnoreWhitespaceVisible = true;
         private object _content = null;
         private Info _info = null;
+        private int _contentVersion = 0;
+        private bool _isLoadingContent = false;
+        private bool _isContentReleased = false;
+        private Vector? _savedScrollOffset = null;
     }
 }
