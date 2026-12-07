@@ -40,11 +40,16 @@
         <TextBlock Text="{Binding Node.Id}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
       </StackPanel>
 
-      <Grid Grid.Row="2" Grid.Column="1">
+      <StackPanel Grid.Row="2" Grid.Column="1">
         <TextBlock Text="{DynamicResource Text.DeleteRepositoryNode.TipForRepository}"
                    TextWrapping="Wrap"
                    Foreground="{DynamicResource Brush.FG2}"/>
-      </Grid>
+        <TextBlock Text="{DynamicResource Text.DeleteRepositoryNode.TaggedWarning}"
+                   IsVisible="{Binding Node.HasTags}"
+                   TextWrapping="Wrap"
+                   Margin="0,6,0,0"
+                   Foreground="Orange"/>
+      </StackPanel>
     </Grid>
   </StackPanel>
 </UserControl>

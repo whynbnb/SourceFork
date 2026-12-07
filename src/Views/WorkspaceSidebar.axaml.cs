@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -22,13 +23,19 @@ namespace SourceFork.Views
         private bool _dropAfterTarget;
         private bool _canDrop;
         private readonly DataFormat<string> _dragData = DataFormat.CreateStringApplicationFormat("sourcefork-sidebar-repo");
+        private readonly DispatcherTimer _dragScrollTimer;
         private ViewModels.Launcher _launcher;
+        private ScrollViewer _dragScrollViewer;
+        private double _dragScrollDirection;
 
         public WorkspaceSidebar()
         {
             InitializeComponent();
             PagesList.AddHandler(PointerPressedEvent, OnPagesPointerPressed, RoutingStrategies.Tunnel, true);
             DataContextChanged += OnDataContextChanged;
+
+            _dragScrollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+            _dragScrollTimer.Tick += OnDragScrollTick;
         }
 
         private void OnDataContextChanged(object sender, EventArgs e)
@@ -108,6 +115,92 @@ namespace SourceFork.Views
             e.Handled = true;
         }
 
+        private MenuItem BuildMoveToGroupMenu(ViewModels.RepositoryNode node)
+        {
+            var menu = new MenuItem()
+            {
+                Header = App.Text("Sidebar.MoveToGroup"),
+                Icon = this.CreateMenuIcon("Icons.Tags"),
+            };
+
+            var current = node.PrimaryTag ?? string.Empty;
+            var prefs = ViewModels.Preferences.Instance;
+            var keys = prefs.RepositoryNodes
+                .Select(x => x.PrimaryTag ?? string.Empty)
+                .Where(x => !string.IsNullOrEmpty(x) && !prefs.IsRepositoryGroupHidden(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            // Keep "No Tag" available as the last destination.
+            keys.Add(string.Empty);
+
+            foreach (var key in keys)
+            {
+                if (string.Equals(key, current, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var item = new MenuItem()
+                {
+                    Header = string.IsNullOrEmpty(key) ? App.Text("RepositoryTags.NoPrimary") : $"#{key}",
+                };
+
+                item.Click += (_, ev) =>
+                {
+                    var tags = node.Tags?.ToList() ?? [];
+                    if (!string.IsNullOrEmpty(key) && !tags.Any(t => t.Equals(key, StringComparison.OrdinalIgnoreCase)))
+                        tags.Add(key);
+
+                    node.SetTags(tags, key);
+                    ViewModels.RepositoryListSorter.NotifyChanged();
+                    ev.Handled = true;
+                };
+                menu.Items.Add(item);
+            }
+
+            return menu;
+        }
+
+        private async Task RelocateRepositoryAsync(ViewModels.RepositoryNode node)
+        {
+            var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+            if (storage == null)
+                return;
+
+            var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions()
+            {
+                Title = App.Text("Sidebar.RelocateRepository"),
+                AllowMultiple = false,
+            });
+
+            if (folders.Count == 0)
+                return;
+
+            var path = folders[0].Path.LocalPath;
+            var isBare = await new Commands.IsBareRepository(path).GetResultAsync();
+            if (!isBare)
+            {
+                var root = await new Commands.QueryRepositoryRootPath(path).GetResultAsync();
+                if (!root.IsSuccess || string.IsNullOrWhiteSpace(root.StdOut))
+                {
+                    Models.Notification.Send(null, App.Text("Sidebar.RelocateInvalid"), true);
+                    return;
+                }
+
+                path = root.StdOut.Trim();
+            }
+
+            if (!ViewModels.Preferences.Instance.RelocateNode(node, path))
+            {
+                Models.Notification.Send(null, App.Text("Sidebar.RelocateDuplicate"), true);
+                return;
+            }
+
+            ViewModels.RepositoryListSorter.NotifyChanged();
+            await node.UpdateStatusAsync(true, null);
+            ViewModels.RepositoryListSorter.NotifyChanged();
+        }
+
         private void OnTagFilterMenu(object sender, RoutedEventArgs e)
         {
             if (sender is not Button button || DataContext is not ViewModels.Launcher launcher)
@@ -169,6 +262,16 @@ namespace SourceFork.Views
 
             // Keep tag-group management reachable even when every group is hidden.
             menu.Items.Add(new MenuItem() { Header = "-" });
+
+            var refreshAll = new MenuItem();
+            refreshAll.Header = App.Text("Sidebar.RefreshAll");
+            refreshAll.Icon = this.CreateMenuIcon("Icons.Loading");
+            refreshAll.Click += async (_, ev) =>
+            {
+                await launcher.RefreshAllStatusesAsync();
+                ev.Handled = true;
+            };
+            menu.Items.Add(refreshAll);
 
             var manage = new MenuItem();
             manage.Header = App.Text("RepositorySort.ManageGroups");
@@ -312,11 +415,13 @@ namespace SourceFork.Views
             if (!e.DataTransfer.Contains(_dragData) || !UpdateDropIndicator(e))
             {
                 HideDropIndicator();
+                StopDragAutoScroll();
                 e.DragEffects = DragDropEffects.None;
                 e.Handled = true;
                 return;
             }
 
+            UpdateDragAutoScroll(e);
             e.DragEffects = DragDropEffects.Move;
             e.Handled = true;
         }
@@ -324,7 +429,53 @@ namespace SourceFork.Views
         private void OnPagesDragLeave(object sender, DragEventArgs e)
         {
             HideDropIndicator();
+            StopDragAutoScroll();
             e.Handled = true;
+        }
+
+        private void UpdateDragAutoScroll(DragEventArgs e)
+        {
+            _dragScrollViewer ??= PagesList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+            var viewer = _dragScrollViewer;
+            if (viewer == null)
+            {
+                StopDragAutoScroll();
+                return;
+            }
+
+            const double EdgeSize = 28;
+            var position = e.GetPosition(viewer);
+            if (position.Y < EdgeSize)
+                _dragScrollDirection = -1;
+            else if (position.Y > viewer.Bounds.Height - EdgeSize)
+                _dragScrollDirection = 1;
+            else
+                _dragScrollDirection = 0;
+
+            if (_dragScrollDirection == 0)
+                StopDragAutoScroll();
+            else if (!_dragScrollTimer.IsEnabled)
+                _dragScrollTimer.Start();
+        }
+
+        private void OnDragScrollTick(object sender, EventArgs e)
+        {
+            var viewer = _dragScrollViewer;
+            if (viewer == null || _dragScrollDirection == 0)
+            {
+                StopDragAutoScroll();
+                return;
+            }
+
+            var maximum = Math.Max(0, viewer.Extent.Height - viewer.Viewport.Height);
+            var y = Math.Clamp(viewer.Offset.Y + _dragScrollDirection * 24, 0, maximum);
+            viewer.Offset = new Vector(viewer.Offset.X, y);
+        }
+
+        private void StopDragAutoScroll()
+        {
+            _dragScrollDirection = 0;
+            _dragScrollTimer.Stop();
         }
 
         private void OnPagesDrop(object sender, DragEventArgs e)
@@ -473,6 +624,7 @@ namespace SourceFork.Views
             _dragStart = null;
             _dragStarted = false;
             _dragSourceId = null;
+            StopDragAutoScroll();
             HideDropIndicator();
         }
 
@@ -567,6 +719,19 @@ namespace SourceFork.Views
                     menu.Items.Add(refreshStatus);
                 }
 
+                if (node.IsInvalid)
+                {
+                    var relocate = new MenuItem();
+                    relocate.Header = App.Text("Sidebar.RelocateRepository");
+                    relocate.Icon = this.CreateMenuIcon("Icons.Folder.Open");
+                    relocate.Click += async (_, ev) =>
+                    {
+                        await RelocateRepositoryAsync(node);
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(relocate);
+                }
+
                 if (page != null)
                 {
                     var close = new MenuItem();
@@ -625,6 +790,10 @@ namespace SourceFork.Views
                     ev.Handled = true;
                 };
                 menu.Items.Add(tags);
+
+                var moveToGroup = BuildMoveToGroupMenu(node);
+                if (moveToGroup.Items.Count > 0)
+                    menu.Items.Add(moveToGroup);
 
                 menu.Items.Add(new MenuItem() { Header = "-" });
 

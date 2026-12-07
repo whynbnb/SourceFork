@@ -1249,4 +1249,10 @@
   <x:String x:Key="Text.Sidebar.RefreshStatus" xml:space="preserve">重新整理狀態</x:String>
   <x:String x:Key="Text.Repository.Missing" xml:space="preserve">倉庫目錄不存在。</x:String>
   <x:String x:Key="Text.Repository.Invalid" xml:space="preserve">所選路徑不是有效的 Git 倉庫。</x:String>
+  <x:String x:Key="Text.Sidebar.RelocateRepository" xml:space="preserve">定位倉庫…</x:String>
+  <x:String x:Key="Text.Sidebar.RelocateDuplicate" xml:space="preserve">該路徑已經在倉庫列表中。</x:String>
+  <x:String x:Key="Text.Sidebar.RelocateInvalid" xml:space="preserve">所選資料夾不是 Git 倉庫。</x:String>
+  <x:String x:Key="Text.DeleteRepositoryNode.TaggedWarning" xml:space="preserve">該倉庫帶有 Tag。從列表中移除會遺失 Tag 和分組位置。</x:String>
+  <x:String x:Key="Text.Sidebar.MoveToGroup" xml:space="preserve">移動到分組</x:String>
+  <x:String x:Key="Text.Sidebar.RefreshAll" xml:space="preserve">重新整理全部狀態</x:String>
 </ResourceDictionary>

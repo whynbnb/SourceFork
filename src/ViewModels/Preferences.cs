@@ -670,6 +670,51 @@ namespace SourceFork.ViewModels
             return node;
         }
 
+        /// <summary>
+        /// Points an existing node at a new folder while keeping its tags, creation time
+        /// and position in the sidebar. Used when a repository is moved or renamed.
+        /// </summary>
+        public bool RelocateNode(RepositoryNode node, string newPath)
+        {
+            if (node == null || string.IsNullOrWhiteSpace(newPath))
+                return false;
+
+            var normalized = RepositoryScanner.NormalizePath(newPath);
+            var existing = FindNode(normalized);
+            if (existing != null && !ReferenceEquals(existing, node))
+                return false;
+
+            var oldPath = node.Id;
+            if (IsSamePath(oldPath, normalized))
+                return true;
+
+            node.Id = normalized;
+
+            for (var i = 0; i < OpenRepositories.Count; i++)
+            {
+                if (IsSamePath(OpenRepositories[i], oldPath))
+                    OpenRepositories[i] = normalized;
+            }
+
+            for (var i = 0; i < HiddenRepositories.Count; i++)
+            {
+                if (IsSamePath(HiddenRepositories[i], oldPath))
+                    HiddenRepositories[i] = normalized;
+            }
+
+            foreach (var entry in ScannedRepositories)
+            {
+                if (entry != null && IsSamePath(entry.Path, oldPath))
+                    entry.Path = normalized;
+            }
+
+            if (IsSamePath(ActiveRepositoryPath, oldPath))
+                ActiveRepositoryPath = normalized;
+
+            Save();
+            return true;
+        }
+
         public void RemoveNode(RepositoryNode node, bool save)
         {
             RepositoryNodes.Remove(node);

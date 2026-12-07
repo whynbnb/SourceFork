@@ -784,4 +784,10 @@
   <x:String x:Key="Text.Repository.Invalid" xml:space="preserve">The selected path is not a valid Git repository.</x:String>
   <x:String x:Key="Text.Blame.Tips" xml:space="preserve">Hold Ctrl (Windows/Linux) or ⌘ (macOS) while clicking a commit SHA to rebuild blame data from that revision.</x:String>
   <x:String x:Key="Text.CommitDetail.Files.Tips" xml:space="preserve">SELECT A FILE TO VIEW ITS CONTENT</x:String>
+  <x:String x:Key="Text.Sidebar.RelocateRepository" xml:space="preserve">Locate Repository...</x:String>
+  <x:String x:Key="Text.Sidebar.RelocateDuplicate" xml:space="preserve">Another repository is already registered at that path.</x:String>
+  <x:String x:Key="Text.Sidebar.RelocateInvalid" xml:space="preserve">The selected folder is not a Git repository.</x:String>
+  <x:String x:Key="Text.DeleteRepositoryNode.TaggedWarning" xml:space="preserve">This repository has tags. Removing it from the list loses its tags and group position.</x:String>
+  <x:String x:Key="Text.Sidebar.MoveToGroup" xml:space="preserve">Move to Group</x:String>
+  <x:String x:Key="Text.Sidebar.RefreshAll" xml:space="preserve">Refresh All Statuses</x:String>
 </ResourceDictionary>

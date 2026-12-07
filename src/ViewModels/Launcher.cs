@@ -805,6 +805,19 @@ namespace SourceFork.ViewModels
             RefreshVisiblePages();
         }
 
+        public async Task RefreshAllStatusesAsync()
+        {
+            var nodes = Preferences.Instance.RepositoryNodes
+                .Where(x => x.IsRepository)
+                .ToArray();
+
+            if (nodes.Length == 0)
+                return;
+
+            await RepositoryNode.UpdateStatusesAsync(nodes, true, null);
+            RefreshVisiblePages();
+        }
+
         /// <summary>
         /// Refreshes the status shown for repositories that are not currently open in a tab.
         /// Open repositories update themselves from their watcher, so this keeps the entries

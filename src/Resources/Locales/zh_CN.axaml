@@ -1231,4 +1231,10 @@
   <x:String x:Key="Text.Repository.Invalid" xml:space="preserve">所选路径不是有效的 Git 仓库。</x:String>
   <x:String x:Key="Text.Blame.Tips" xml:space="preserve">按住 Ctrl（Windows/Linux）或 ⌘（macOS）点击提交 SHA，可以基于该版本重新构建追溯数据。</x:String>
   <x:String x:Key="Text.CommitDetail.Files.Tips" xml:space="preserve">选择一个文件查看内容</x:String>
+  <x:String x:Key="Text.Sidebar.RelocateRepository" xml:space="preserve">定位仓库…</x:String>
+  <x:String x:Key="Text.Sidebar.RelocateDuplicate" xml:space="preserve">该路径已经在仓库列表中。</x:String>
+  <x:String x:Key="Text.Sidebar.RelocateInvalid" xml:space="preserve">所选文件夹不是 Git 仓库。</x:String>
+  <x:String x:Key="Text.DeleteRepositoryNode.TaggedWarning" xml:space="preserve">该仓库带有 Tag。从列表中移除会丢失 Tag 和分组位置。</x:String>
+  <x:String x:Key="Text.Sidebar.MoveToGroup" xml:space="preserve">移动到分组</x:String>
+  <x:String x:Key="Text.Sidebar.RefreshAll" xml:space="preserve">刷新全部状态</x:String>
 </ResourceDictionary>
