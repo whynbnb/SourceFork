@@ -428,9 +428,16 @@ namespace SourceFork
                         arg = Path.GetFullPath(arg);
                 }
 
-                _ipcChannel.SendToFirstInstance(arg);
-                Environment.Exit(0);
-                return;
+                if (_ipcChannel.SendToFirstInstance(arg))
+                {
+                    Environment.Exit(0);
+                    return;
+                }
+
+                // The lock says another instance is running, but its pipe is unreachable
+                // (permissions, crash, stale lock). Keep launching instead of exiting with
+                // no window and no explanation.
+                Console.Error.WriteLine("Failed to reach the running instance; starting a new one.");
             }
 
             Native.OS.SetupExternalTools();

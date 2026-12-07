@@ -21,55 +21,66 @@ namespace SourceFork.Models
             var lockFile = GetLockFilePath();
             _lockFilePath = lockFile.Path;
 
-            if (OperatingSystem.IsLinux() && lockFile.NeedChangePermissions)
+            try
             {
-                // On Linux, if the lock file is created in the XDG_RUNTIME_DIR, we need to set the permissions to 700 (rwx------) to ensure that only the current user can access it.
-                try
+                // OpenOrCreate + FileShare.None is the actual single-instance lock:
+                // another running process keeps the file open, so the second open fails.
+                _singletonLock = new FileStream(_lockFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                _ownsLock = true;
+                IsFirstInstance = true;
+
+                if (OperatingSystem.IsLinux() && lockFile.NeedChangePermissions)
                 {
-                    _singletonLock = new FileStream(_lockFilePath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
-                    File.SetUnixFileMode(_lockFilePath, File.GetUnixFileMode(_lockFilePath) | UnixFileMode.StickyBit);
-                    IsFirstInstance = true;
-                }
-                catch
-                {
+                    // Lock files in XDG_RUNTIME_DIR should not be readable by other users.
+                    // A failure here must not turn this process into a "second instance".
                     try
                     {
-                        _singletonLock = new FileStream(_lockFilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-                        IsFirstInstance = true;
+                        File.SetUnixFileMode(_lockFilePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                     }
-                    catch
+                    catch (Exception e)
                     {
-                        // Just ignore the exception and assume that another instance is running.
+                        Console.Error.WriteLine($"Failed to set IPC lock permissions: {e}");
                     }
                 }
             }
-            else
+            catch (IOException)
+            {
+                // The lock is held by an existing instance.
+                IsFirstInstance = false;
+            }
+            catch (Exception e)
+            {
+                // A read-only config directory or a broken runtime dir is not proof that
+                // another instance is running. Starting the app is more useful than
+                // silently exiting with no window.
+                Console.Error.WriteLine($"Failed to create IPC lock '{_lockFilePath}': {e}");
+                IsFirstInstance = true;
+                _ownsLock = false;
+            }
+
+            if (IsFirstInstance && _ownsLock)
             {
                 try
                 {
-                    _singletonLock = File.Open(_lockFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                    IsFirstInstance = true;
+                    _server = new NamedPipeServerStream(
+                        GetPipeName(),
+                        PipeDirection.In,
+                        -1,
+                        PipeTransmissionMode.Byte,
+                        PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                    _cancellationTokenSource = new CancellationTokenSource();
+                    Task.Run(StartServer);
                 }
-                catch
+                catch (Exception e)
                 {
-                    // Just ignore the exception and assume that another instance is running.
+                    // IPC is a convenience; a failure must not prevent the app from running.
+                    Console.Error.WriteLine($"Failed to create IPC server: {e}");
+                    _server = null;
                 }
-            }
-
-            if (IsFirstInstance)
-            {
-                _server = new NamedPipeServerStream(
-                    GetPipeName(),
-                    PipeDirection.In,
-                    -1,
-                    PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                _cancellationTokenSource = new CancellationTokenSource();
-                Task.Run(StartServer);
             }
         }
 
-        public void SendToFirstInstance(string cmd)
+        public bool SendToFirstInstance(string cmd)
         {
             try
             {
@@ -77,7 +88,7 @@ namespace SourceFork.Models
                 {
                     client.Connect(1000);
                     if (!client.IsConnected)
-                        return;
+                        return false;
 
                     using (var writer = new StreamWriter(client))
                     {
@@ -89,21 +100,34 @@ namespace SourceFork.Models
                         client.WaitForPipeDrain();
                     else
                         Thread.Sleep(1000);
+
+                    return true;
                 }
             }
-            catch
+            catch (Exception e)
             {
-                // IGNORE
+                Console.Error.WriteLine($"Failed to send command to the running instance: {e}");
+                return false;
             }
         }
 
         public void Dispose()
         {
             _cancellationTokenSource?.Cancel();
+            _server?.Dispose();
             _singletonLock?.Dispose();
 
-            if (IsFirstInstance && File.Exists(_lockFilePath))
-                File.Delete(_lockFilePath);
+            if (_ownsLock && File.Exists(_lockFilePath))
+            {
+                try
+                {
+                    File.Delete(_lockFilePath);
+                }
+                catch
+                {
+                    // Ignore cleanup failures.
+                }
+            }
         }
 
         private LockFile GetLockFilePath()
@@ -171,6 +195,7 @@ namespace SourceFork.Models
         private record LockFile(string Path, bool NeedChangePermissions);
 
         private string _lockFilePath = null;
+        private bool _ownsLock = false;
         private FileStream _singletonLock = null;
         private NamedPipeServerStream _server = null;
         private CancellationTokenSource _cancellationTokenSource = null;
