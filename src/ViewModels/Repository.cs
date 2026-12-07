@@ -205,6 +205,8 @@ namespace SourceFork.ViewModels
 
                     if (value != null && !value.Head.Equals(oldHead, StringComparison.Ordinal) && _workingCopy is { UseAmend: true })
                         _workingCopy.UseAmend = false;
+
+                    SyncNodeStatus();
                 }
             }
         }
@@ -282,7 +284,11 @@ namespace SourceFork.ViewModels
         public int LocalChangesCount
         {
             get => _localChangesCount;
-            private set => SetProperty(ref _localChangesCount, value);
+            private set
+            {
+                if (SetProperty(ref _localChangesCount, value))
+                    SyncNodeStatus();
+            }
         }
 
         public int StashesCount
@@ -1777,6 +1783,38 @@ namespace SourceFork.ViewModels
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Keeps the repository list entry in sync with the repository that is currently open.
+        /// Branch and working-copy refreshes already contain everything the list needs, so the
+        /// sidebar does not have to wait for a periodic `git status` run to catch up.
+        /// </summary>
+        public void SyncNodeStatus()
+        {
+            if (!Dispatcher.UIThread.CheckAccess())
+                return;
+
+            var node = GetOwnerPage()?.Node;
+            if (node == null || _currentBranch == null)
+                return;
+
+            var head = _currentBranch.Head ?? string.Empty;
+            var lastCommitTime = (long)_currentBranch.CommitterDate;
+            if (lastCommitTime <= 0)
+                lastCommitTime = node.Status?.LastCommitTime ?? 0;
+
+            node.Status = new Models.RepositoryStatus
+            {
+                CurrentBranch = _currentBranch.IsDetachedHead
+                    ? (head.Length > 10 ? $"({head.Substring(0, 10)})" : "-")
+                    : _currentBranch.Name,
+                Ahead = _currentBranch.Ahead?.Count ?? 0,
+                Behind = _currentBranch.Behind?.Count ?? 0,
+                LocalChanges = _localChangesCount,
+                HeadSha = head,
+                LastCommitTime = lastCommitTime,
+            };
         }
 
         private BranchTreeNode.Builder BuildBranchTree(List<Models.Branch> branches, List<Models.Remote> remotes, bool validateExpandedNodes = true)

@@ -76,6 +76,11 @@ namespace SourceFork.Views
                     launcher.ImportDrop.End();
             };
 
+            // Repositories that are not open in a tab have no watcher, so poll them while the
+            // application is running and refresh again whenever the window gets focus.
+            _sidebarStatusTimer.Tick += (_, _) => RefreshSidebarStatuses();
+            Activated += (_, _) => RefreshSidebarStatuses();
+
             var layout = ViewModels.Preferences.Instance.Layout;
             Width = layout.LauncherWidth;
             Height = layout.LauncherHeight;
@@ -115,6 +120,7 @@ namespace SourceFork.Views
 
             var preferences = ViewModels.Preferences.Instance;
             WindowState = preferences.Layout.LauncherWindowState;
+            _sidebarStatusTimer.Start();
         }
 
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -386,12 +392,21 @@ namespace SourceFork.Views
         {
             base.OnClosed(e);
 
+            _sidebarStatusTimer.Stop();
+
             if (!Design.IsDesignMode)
                 ViewModels.Preferences.Instance.Save();
 
             App.Quit(0);
         }
 
+        private void RefreshSidebarStatuses()
+        {
+            if (DataContext is ViewModels.Launcher launcher)
+                _ = launcher.RefreshRepositoryStatusesAsync(false);
+        }
+
+        private readonly DispatcherTimer _sidebarStatusTimer = new() { Interval = TimeSpan.FromSeconds(60) };
         private DispatcherTimer _importLeaveTimer;
 
         private void OnWindowDragOver(object sender, DragEventArgs e)

@@ -415,6 +415,10 @@ namespace SourceFork.Views
                 ViewModels.Preferences.Instance.ToggleRepositoryGroupCollapsed(group.GroupKey);
                 ViewModels.RepositoryListSorter.NotifyChanged();
             });
+
+            // Rows that just became visible may not have been polled while collapsed.
+            if (DataContext is ViewModels.Launcher launcher)
+                _ = launcher.RefreshRepositoryStatusesAsync(false);
         }
 
         private static Button FindCloseButton(object source)

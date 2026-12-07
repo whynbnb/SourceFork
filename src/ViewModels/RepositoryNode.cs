@@ -322,6 +322,13 @@ namespace SourceFork.ViewModels
                 }
             }
 
+            if (status == null)
+            {
+                // A transient failure (for example `index.lock` held during a commit or
+                // checkout) must not wipe the status that is already displayed.
+                return;
+            }
+
             if (Dispatcher.UIThread.CheckAccess())
                 Status = status;
             else

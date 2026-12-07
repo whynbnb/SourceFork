@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Linq;
 using System.IO;
+using System.Threading.Tasks;
 
 using Avalonia.Collections;
 using Avalonia.Threading;
@@ -472,6 +473,7 @@ namespace SourceFork.ViewModels
                 page.Data = repo;
             }
 
+            repo.SyncNodeStatus();
             PersistOpenRepositories();
 
             if (_activePage == page)
@@ -536,6 +538,7 @@ namespace SourceFork.ViewModels
             var idxOfOwner = Pages.IndexOf(ownerPage);
             Pages.Insert(idxOfOwner + 1, page);
             Preferences.Instance.OpenRepositories.Insert(idxOfOwner + 1, normalizedPath);
+            repo.SyncNodeStatus();
             ActivePage = page;
         }
 
@@ -763,6 +766,42 @@ namespace SourceFork.ViewModels
             RefreshVisiblePages();
         }
 
+        /// <summary>
+        /// Refreshes the status shown for repositories that are not currently open in a tab.
+        /// Open repositories update themselves from their watcher, so this keeps the entries
+        /// that have no watcher from going stale while the application stays open.
+        /// </summary>
+        public async Task RefreshRepositoryStatusesAsync(bool force)
+        {
+            if (_isRefreshingRepositoryStatuses)
+                return;
+
+            _isRefreshingRepositoryStatuses = true;
+            try
+            {
+                var openIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var page in Pages)
+                {
+                    if (page.Data is Repository)
+                        openIds.Add(page.Node.Id);
+                }
+
+                // Only the entries that are actually visible in the list need polling. Groups
+                // that are collapsed or hidden are refreshed again when they get expanded.
+                var nodes = VisiblePages
+                    .Select(x => x.Node)
+                    .Where(x => x is { IsRepository: true } && !openIds.Contains(x.Id))
+                    .ToArray();
+
+                if (nodes.Length > 0)
+                    await RepositoryNode.UpdateStatusesAsync(nodes, force, null);
+            }
+            finally
+            {
+                _isRefreshingRepositoryStatuses = false;
+            }
+        }
+
         private void PersistOpenRepositories()
         {
             var repos = new List<string>();
@@ -775,6 +814,7 @@ namespace SourceFork.ViewModels
             Preferences.Instance.SetOpenRepositories(repos);
         }
 
+        private bool _isRefreshingRepositoryStatuses;
         private readonly List<string> _tagFilters = [];
         private RepositoryListRow _selectedRow;
         private LauncherPage _activePage;
