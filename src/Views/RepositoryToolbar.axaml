@@ -29,10 +29,22 @@
 
           <Panel>
             <Path Width="14" Height="14" Data="{Binding Icon}"/>
-            <Ellipse Width="8" Height="8"
-                     HorizontalAlignment="Right" VerticalAlignment="Top"
-                     Fill="{DynamicResource Brush.Badge}"
-                     IsVisible="{Binding ShowBadge}"/>
+            <Border Height="13"
+                    MinWidth="13"
+                    Padding="2,0"
+                    CornerRadius="6.5"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Margin="0,-5,-4,0"
+                    Background="{Binding BadgeBrush}"
+                    IsVisible="{Binding ShowBadge}">
+              <TextBlock Text="{Binding BadgeText}"
+                         FontSize="8"
+                         FontWeight="Bold"
+                         Foreground="{DynamicResource Brush.Badge.SyncFG}"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center"/>
+            </Border>
           </Panel>
         </Button>
 

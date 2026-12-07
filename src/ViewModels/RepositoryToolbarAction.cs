@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Globalization;
 
 using Avalonia;
 using Avalonia.Media;
@@ -73,6 +74,35 @@ namespace SourceFork.ViewModels
             set => SetProperty(ref _showBadge, value);
         }
 
+        public string BadgeText
+        {
+            get => _badgeText;
+            private set => SetProperty(ref _badgeText, value);
+        }
+
+        public IBrush BadgeBrush
+        {
+            get => _badgeBrush;
+            private set => SetProperty(ref _badgeBrush, value);
+        }
+
+        public void SetBadge(int count, string brushKey)
+        {
+            ShowBadge = count > 0;
+            if (!ShowBadge)
+            {
+                BadgeText = string.Empty;
+                BadgeBrush = null;
+                return;
+            }
+
+            BadgeText = count > 99 ? "99+" : count.ToString(CultureInfo.InvariantCulture);
+            BadgeBrush = Application.Current != null &&
+                         Application.Current.TryGetResource(brushKey, Application.Current.ActualThemeVariant, out var resource)
+                ? resource as IBrush
+                : null;
+        }
+
         public RepositoryToolbarAction(Models.RepositoryToolbarActionInfo info)
         {
             Info = info;
@@ -88,6 +118,8 @@ namespace SourceFork.ViewModels
         private bool _isEnabled = true;
         private bool _isToggled;
         private bool _showBadge;
+        private string _badgeText = string.Empty;
+        private IBrush _badgeBrush;
     }
 
     public class RepositoryToolbarSetting : ObservableObject

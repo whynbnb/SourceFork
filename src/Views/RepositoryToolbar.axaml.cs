@@ -134,6 +134,9 @@ namespace SourceFork.Views
         private void UpdateActionStates()
         {
             var repo = DataContext as ViewModels.Repository;
+            var ahead = repo?.CurrentBranch?.Ahead.Count ?? 0;
+            var behind = repo?.CurrentBranch?.Behind.Count ?? 0;
+
             foreach (var action in _allActions)
             {
                 action.IsVisible = repo is { IsBare: true } &&
@@ -141,12 +144,18 @@ namespace SourceFork.Views
                         ? false
                         : true;
 
-                action.ShowBadge = action.Id switch
+                switch (action.Id)
                 {
-                    "pull" => repo?.CurrentBranch?.Behind.Count > 0,
-                    "push" => repo?.CurrentBranch?.Ahead.Count > 0,
-                    _ => false,
-                };
+                    case "push":
+                        action.SetBadge(ahead, "Brush.Badge.Ahead");
+                        break;
+                    case "pull":
+                        action.SetBadge(behind, "Brush.Badge.Behind");
+                        break;
+                    default:
+                        action.SetBadge(0, null);
+                        break;
+                }
 
                 action.IsToggled = repo?.FocusOnCurrentBranch == true;
             }

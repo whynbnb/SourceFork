@@ -79,6 +79,12 @@
   <SolidColorBrush x:Key="Brush.Contents" Color="{DynamicResource Color.Contents}"/>
   <SolidColorBrush x:Key="Brush.Badge" Color="{DynamicResource Color.Badge}"/>
   <SolidColorBrush x:Key="Brush.BadgeFG" Color="{DynamicResource Color.BadgeFG}"/>
+
+  <!-- Sync state badges on the repository toolbar. These are intentionally theme independent:
+       the toolbar background is dark in the dark theme and the previous grey badge disappeared. -->
+  <SolidColorBrush x:Key="Brush.Badge.Ahead" Color="#FF1E9E5A"/>
+  <SolidColorBrush x:Key="Brush.Badge.Behind" Color="#FF2F6FEB"/>
+  <SolidColorBrush x:Key="Brush.Badge.SyncFG" Color="#FFFFFFFF"/>
   <SolidColorBrush x:Key="Brush.Conflict" Color="{DynamicResource Color.Conflict}"/>
   <SolidColorBrush x:Key="Brush.Conflict.Foreground" Color="{DynamicResource Color.Conflict.Foreground}"/>
   <SolidColorBrush x:Key="Brush.Conflict.MineBG" Color="{DynamicResource Color.Conflict.MineBG}"/>
