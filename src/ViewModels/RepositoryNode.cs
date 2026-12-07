@@ -343,7 +343,11 @@ namespace SourceFork.ViewModels
                 _lastUpdateStatus = DateTime.Now;
 
                 var cached = Status;
-                var status = await new Commands.QueryRepositoryStatus(_id).GetResultAsync().ConfigureAwait(false);
+                var cancellation = token ?? CancellationToken.None;
+                var status = await new Commands.QueryRepositoryStatus(_id)
+                    .WithCancellation(cancellation)
+                    .GetResultAsync()
+                    .ConfigureAwait(false);
                 if (status != null)
                 {
                     var cachedTime = cached?.LastCommitTime ?? 0;
@@ -357,6 +361,7 @@ namespace SourceFork.ViewModels
                     else
                     {
                         var latest = await new Commands.QueryRepositoryLastCommitTime(_id)
+                            .WithCancellation(cancellation)
                             .GetResultAsync()
                             .ConfigureAwait(false);
                         if (latest > 0)

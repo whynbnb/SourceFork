@@ -579,6 +579,10 @@ namespace SourceFork.ViewModels
                 _cancellationRefreshCommits.Cancel();
             if (_cancellationRefreshStashes is { IsCancellationRequested: false })
                 _cancellationRefreshStashes.Cancel();
+            if (_cancellationRefreshWorktrees is { IsCancellationRequested: false })
+                _cancellationRefreshWorktrees.Cancel();
+            if (_cancellationRefreshSubmodules is { IsCancellationRequested: false })
+                _cancellationRefreshSubmodules.Cancel();
 
             _watcher?.Dispose();
             _autoFetchTimer.Dispose();
@@ -1264,7 +1268,10 @@ namespace SourceFork.ViewModels
 
             Task.Run(async () =>
             {
-                var branches = await new Commands.QueryBranches(FullPath).GetResultAsync().ConfigureAwait(false);
+                var branches = await new Commands.QueryBranches(FullPath)
+                    .WithCancellation(token)
+                    .GetResultAsync()
+                    .ConfigureAwait(false);
                 var remotes = await new Commands.QueryRemotes(FullPath).GetResultAsync().ConfigureAwait(false);
                 var builder = BuildBranchTree(branches, remotes);
 
@@ -1300,12 +1307,25 @@ namespace SourceFork.ViewModels
 
         public void RefreshWorktrees()
         {
+            if (_cancellationRefreshWorktrees is { IsCancellationRequested: false })
+                _cancellationRefreshWorktrees.Cancel();
+
+            _cancellationRefreshWorktrees = new CancellationTokenSource();
+            var token = _cancellationRefreshWorktrees.Token;
+
             Task.Run(async () =>
             {
-                var worktrees = await new Commands.Worktree(FullPath).ReadAllAsync().ConfigureAwait(false);
+                var worktrees = await new Commands.Worktree(FullPath)
+                    { CancellationToken = token }
+                    .ReadAllAsync()
+                    .ConfigureAwait(false);
                 var cleaned = Worktree.Build(FullPath, worktrees);
-                Dispatcher.UIThread.Invoke(() => Worktrees = cleaned);
-            });
+                Dispatcher.UIThread.Invoke(() =>
+                {
+                    if (!token.IsCancellationRequested)
+                        Worktrees = cleaned;
+                });
+            }, token);
         }
 
         public void RefreshTags()
@@ -1318,7 +1338,10 @@ namespace SourceFork.ViewModels
 
             Task.Run(async () =>
             {
-                var tags = await new Commands.QueryTags(FullPath).GetResultAsync().ConfigureAwait(false);
+                var tags = await new Commands.QueryTags(FullPath)
+                    .WithCancellation(token)
+                    .GetResultAsync()
+                    .ConfigureAwait(false);
                 Dispatcher.UIThread.Invoke(() =>
                 {
                     if (token.IsCancellationRequested)
@@ -1352,6 +1375,7 @@ namespace SourceFork.ViewModels
                 if (_uiStates.FocusOnCurrentBranch)
                 {
                     var upstream = await new Commands.QueryUpstreamOfCurrentBranch(FullPath)
+                        .WithCancellation(token)
                         .GetResultAsync()
                         .ConfigureAwait(false);
                     builder.Append(_uiStates.BuildHistoryParams_FocusOnCurrentBranchMode(upstream));
@@ -1362,6 +1386,7 @@ namespace SourceFork.ViewModels
                 }
 
                 var commits = await new Commands.QueryCommits(FullPath, builder.ToString())
+                    .WithCancellation(token)
                     .GetResultAsync()
                     .ConfigureAwait(false);
 
@@ -1414,12 +1439,24 @@ namespace SourceFork.ViewModels
                 return;
             }
 
+            if (_cancellationRefreshSubmodules is { IsCancellationRequested: false })
+                _cancellationRefreshSubmodules.Cancel();
+
+            _cancellationRefreshSubmodules = new CancellationTokenSource();
+            var token = _cancellationRefreshSubmodules.Token;
+
             Task.Run(async () =>
             {
-                var submodules = await new Commands.QuerySubmodules(FullPath).GetResultAsync().ConfigureAwait(false);
+                var submodules = await new Commands.QuerySubmodules(FullPath)
+                    .WithCancellation(token)
+                    .GetResultAsync()
+                    .ConfigureAwait(false);
 
                 Dispatcher.UIThread.Invoke(() =>
                 {
+                    if (token.IsCancellationRequested)
+                        return;
+
                     bool hasChanged = _submodules.Count != submodules.Count;
                     if (!hasChanged)
                     {
@@ -1451,7 +1488,7 @@ namespace SourceFork.ViewModels
                         VisibleSubmodules = BuildVisibleSubmodules();
                     }
                 });
-            });
+            }, token);
         }
 
         public void RefreshWorkingCopyChanges()
@@ -1501,7 +1538,10 @@ namespace SourceFork.ViewModels
 
             Task.Run(async () =>
             {
-                var stashes = await new Commands.QueryStashes(FullPath).GetResultAsync().ConfigureAwait(false);
+                var stashes = await new Commands.QueryStashes(FullPath)
+                    .WithCancellation(token)
+                    .GetResultAsync()
+                    .ConfigureAwait(false);
                 Dispatcher.UIThread.Invoke(() =>
                 {
                     if (token.IsCancellationRequested)
@@ -2172,5 +2212,7 @@ namespace SourceFork.ViewModels
         private CancellationTokenSource _cancellationRefreshWorkingCopyChanges = null;
         private CancellationTokenSource _cancellationRefreshCommits = null;
         private CancellationTokenSource _cancellationRefreshStashes = null;
+        private CancellationTokenSource _cancellationRefreshWorktrees = null;
+        private CancellationTokenSource _cancellationRefreshSubmodules = null;
     }
 }
