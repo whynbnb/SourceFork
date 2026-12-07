@@ -42,21 +42,24 @@ namespace SourceFork.ViewModels
                     _sharedData.ActiveTabIndex = value;
                     OnPropertyChanged(nameof(ActiveTabIndex));
 
-                    if (value != 1)
+                    if (value == 1)
+                    {
+                        if (DiffContext == null)
+                            UpdateDetails();
+                        else
+                            DiffContext.RestoreContent();
+                    }
+                    else if (DiffContext?.IsLargeContent == true || DiffContext?.IsLoadingContent == true)
                     {
                         // Large payloads should not stay alive while the basic info or the
                         // file list is shown. Small diffs are cheap to keep for instant switching.
-                        if (DiffContext?.IsLargeContent == true || DiffContext?.IsLoadingContent == true)
-                            DiffContext.ReleaseContent();
+                        DiffContext.ReleaseContent();
                     }
-                    else if (DiffContext == null)
-                    {
-                        UpdateDetails();
-                    }
+
+                    if (value == 2)
+                        RestoreRevisionFileContent();
                     else
-                    {
-                        DiffContext.RestoreContent();
-                    }
+                        ReleaseLargeRevisionFileContent();
                 }
             }
         }
@@ -421,6 +424,7 @@ namespace SourceFork.ViewModels
         public async Task ViewRevisionFileAsync(Models.Object file)
         {
             var obj = file ?? new Models.Object() { Path = string.Empty, Type = Models.ObjectType.None };
+            _viewingRevisionFile = obj.Type == Models.ObjectType.None ? null : obj;
             ViewRevisionFilePath = obj.Path;
 
             switch (obj.Type)
@@ -472,6 +476,7 @@ namespace SourceFork.ViewModels
             SignInfo = null;
             ViewRevisionFileContent = null;
             ViewRevisionFilePath = string.Empty;
+            _viewingRevisionFile = null;
             CanOpenRevisionFileWithDefaultEditor = false;
             RevisionFileSearchFilter = string.Empty;
             RevisionFileSearchSuggestion = null;
@@ -560,6 +565,35 @@ namespace SourceFork.ViewModels
         public void RestoreDiffContent()
         {
             DiffContext?.RestoreContent();
+        }
+
+        public bool ReleaseLargeRevisionFileContent()
+        {
+            var isLarge = ViewRevisionFileContent switch
+            {
+                Models.RevisionTextFile file => file.Content?.Length >= 100_000,
+                Models.RevisionImageFile => true,
+                RevisionLFSImage => true,
+                _ => false,
+            };
+
+            if (!isLarge)
+                return false;
+
+            ViewRevisionFileContent = null;
+            CanOpenRevisionFileWithDefaultEditor = false;
+            return true;
+        }
+
+        public void RestoreRevisionFileContent()
+        {
+            if (ActiveTabIndex != 2)
+                return;
+
+            if (_viewingRevisionFile is { } file &&
+                ViewRevisionFileContent == null &&
+                !string.IsNullOrEmpty(ViewRevisionFilePath))
+                _ = ViewRevisionFileAsync(file);
         }
 
         private void UpdateDetails()
@@ -763,6 +797,7 @@ namespace SourceFork.ViewModels
         private DiffContext _diffContext = null;
         private string _viewRevisionFilePath = string.Empty;
         private object _viewRevisionFileContent = null;
+        private Models.Object _viewingRevisionFile = null;
         private CancellationTokenSource _cancellationSource = null;
         private bool _requestingRevisionFiles = false;
         private List<string> _revisionFiles = null;

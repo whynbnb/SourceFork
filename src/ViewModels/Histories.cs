@@ -128,13 +128,21 @@ namespace SourceFork.ViewModels
 
         public bool ReleaseDetailContent()
         {
-            return _detailContext switch
+            switch (_detailContext)
             {
-                CommitDetail detail => detail.ReleaseDiffContent(),
-                RevisionCompare compare => compare.ReleaseDiffContent(),
-                Compare compare => compare.ReleaseDiffContent(),
-                _ => false,
-            };
+                case CommitDetail detail:
+                {
+                    var released = detail.ReleaseDiffContent();
+                    released |= detail.ReleaseLargeRevisionFileContent();
+                    return released;
+                }
+                case RevisionCompare compare:
+                    return compare.ReleaseDiffContent();
+                case Compare compare:
+                    return compare.ReleaseDiffContent();
+                default:
+                    return false;
+            }
         }
 
         public void RestoreDetailContent()
@@ -143,6 +151,7 @@ namespace SourceFork.ViewModels
             {
                 case CommitDetail detail:
                     detail.RestoreDiffContent();
+                    detail.RestoreRevisionFileContent();
                     break;
                 case RevisionCompare compare:
                     compare.RestoreDiffContent();

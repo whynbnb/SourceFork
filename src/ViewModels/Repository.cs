@@ -534,12 +534,14 @@ namespace SourceFork.ViewModels
         {
             _histories?.RestoreDetailContent();
             _workingCopy?.RestoreDetailContent();
+            _stashesPage?.RestoreDetailContent();
         }
 
         public void Deactivate()
         {
             var released = _histories?.ReleaseDetailContent() == true;
             released |= _workingCopy?.ReleaseDetailContent() == true;
+            released |= _stashesPage?.ReleaseDetailContent() == true;
 
             if (released)
             {
@@ -555,6 +557,7 @@ namespace SourceFork.ViewModels
         {
             _histories?.ReleaseDetailContent();
             _workingCopy?.ReleaseDetailContent();
+            _stashesPage?.ReleaseDetailContent();
 
             var commitMessage = _workingCopy.CommitMessage;
             if (!string.IsNullOrEmpty(commitMessage) && _workingCopy.InProgressContext != null)
@@ -706,6 +709,12 @@ namespace SourceFork.ViewModels
         {
             var log = new CommandLog(name);
             Logs.Insert(0, log);
+
+            // Command output can be large and a long session can run hundreds of commands.
+            // Keep the recent history bounded instead of retaining every log until the tab closes.
+            while (Logs.Count > 100)
+                Logs.RemoveAt(Logs.Count - 1);
+
             return log;
         }
 

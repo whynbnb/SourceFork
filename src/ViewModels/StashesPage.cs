@@ -120,6 +120,16 @@ namespace SourceFork.ViewModels
             private set => SetProperty(ref _diffContext, value);
         }
 
+        public bool ReleaseDetailContent()
+        {
+            return DiffContext?.ReleaseContent() == true;
+        }
+
+        public void RestoreDetailContent()
+        {
+            DiffContext?.RestoreContent();
+        }
+
         public StashesPage(Repository repo)
         {
             _repo = repo;

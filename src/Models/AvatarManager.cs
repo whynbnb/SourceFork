@@ -38,7 +38,7 @@ namespace SourceFork.Models
         private readonly Lock _synclock = new();
         private string _storePath;
         private List<IAvatarHost> _avatars = new List<IAvatarHost>();
-        private Cache _cache = new Cache(256);
+        private Cache _cache = new Cache(64);
         private HashSet<string> _requesting = new HashSet<string>();
         private HashSet<string> _defaultAvatars = new HashSet<string>();
 
