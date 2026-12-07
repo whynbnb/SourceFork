@@ -10,13 +10,26 @@ namespace SourceFork.ViewModels
         public RepositoryNode Node
         {
             get => _node;
-            set => SetProperty(ref _node, value);
+            set
+            {
+                if (SetProperty(ref _node, value))
+                    OnPropertyChanged(nameof(DisplayTitle));
+            }
         }
 
         public object Data
         {
             get => _data;
-            set => SetProperty(ref _data, value);
+            set
+            {
+                if (SetProperty(ref _data, value))
+                    OnPropertyChanged(nameof(DisplayTitle));
+            }
+        }
+
+        public string DisplayTitle
+        {
+            get => _data is Welcome ? App.Text("Welcome") : _node?.Name;
         }
 
         public Models.DirtyState DirtyState

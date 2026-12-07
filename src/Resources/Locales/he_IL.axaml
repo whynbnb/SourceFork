@@ -1093,4 +1093,13 @@
   <x:String x:Key="Text.RepositoryToolbar.Left" xml:space="preserve">שמאל</x:String>
   <x:String x:Key="Text.RepositoryToolbar.Middle" xml:space="preserve">מרכז</x:String>
   <x:String x:Key="Text.RepositoryToolbar.Right" xml:space="preserve">ימין</x:String>
+  <x:String x:Key="Text.Sidebar.NoRepositories" xml:space="preserve">No repositories yet.</x:String>
+  <x:String x:Key="Text.Sidebar.NoMatches" xml:space="preserve">No repositories match the current filter.</x:String>
+  <x:String x:Key="Text.Sidebar.InvalidRepository" xml:space="preserve">Repository folder is missing or no longer valid.</x:String>
+  <x:String x:Key="Text.Sidebar.HideRepository" xml:space="preserve">Hide from Sidebar</x:String>
+  <x:String x:Key="Text.Sidebar.RefreshStatus" xml:space="preserve">Refresh Status</x:String>
+  <x:String x:Key="Text.Repository.Missing" xml:space="preserve">Repository folder does not exist.</x:String>
+  <x:String x:Key="Text.Repository.Invalid" xml:space="preserve">The selected path is not a valid Git repository.</x:String>
+  <x:String x:Key="Text.Blame.Tips" xml:space="preserve">Hold Ctrl (Windows/Linux) or ⌘ (macOS) while clicking a commit SHA to rebuild blame data from that revision.</x:String>
+  <x:String x:Key="Text.CommitDetail.Files.Tips" xml:space="preserve">SELECT A FILE TO VIEW ITS CONTENT</x:String>
 </ResourceDictionary>

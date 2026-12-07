@@ -15,7 +15,7 @@
                     MinWidth="1024" MinHeight="600">
   <v:ChromelessWindow.Title>
     <MultiBinding Converter="{x:Static c:StringConverters.ToWindowTitle}">
-      <Binding Path="ActivePage?.Node.Name" Mode="OneWay"/>
+      <Binding Path="ActivePage?.DisplayTitle" Mode="OneWay"/>
     </MultiBinding>
   </v:ChromelessWindow.Title>
   <Grid DragDrop.AllowDrop="True">

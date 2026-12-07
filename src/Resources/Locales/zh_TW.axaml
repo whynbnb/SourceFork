@@ -1075,7 +1075,7 @@
   <x:String x:Key="Text.Import.Managed" xml:space="preserve">已在倉庫清單中</x:String>
   <x:String x:Key="Text.Import.NotGit" xml:space="preserve">不是 Git 倉庫</x:String>
   <x:String x:Key="Text.Import.Missing" xml:space="preserve">路徑不存在</x:String>
-  <x:String x:Key="Text.Welcome.Tags" xml:space="preserve">Tag</x:String>
+  <x:String x:Key="Text.Welcome.Tags" xml:space="preserve">標籤</x:String>
   <x:String x:Key="Text.Welcome.AllRepositories" xml:space="preserve">全部倉庫</x:String>
   <x:String x:Key="Text.WorkingCopy" xml:space="preserve">本機變更</x:String>
   <x:String x:Key="Text.WorkingCopy.AddToGitIgnore" xml:space="preserve">加入至 .gitignore 忽略清單</x:String>
@@ -1242,4 +1242,11 @@
   <x:String x:Key="Text.RepositoryToolbar.Left" xml:space="preserve">左側</x:String>
   <x:String x:Key="Text.RepositoryToolbar.Middle" xml:space="preserve">中間</x:String>
   <x:String x:Key="Text.RepositoryToolbar.Right" xml:space="preserve">右側</x:String>
+  <x:String x:Key="Text.Sidebar.NoRepositories" xml:space="preserve">還沒有倉庫。</x:String>
+  <x:String x:Key="Text.Sidebar.NoMatches" xml:space="preserve">沒有符合條件的倉庫。</x:String>
+  <x:String x:Key="Text.Sidebar.InvalidRepository" xml:space="preserve">倉庫目錄不存在或已失效。</x:String>
+  <x:String x:Key="Text.Sidebar.HideRepository" xml:space="preserve">從側邊欄隱藏</x:String>
+  <x:String x:Key="Text.Sidebar.RefreshStatus" xml:space="preserve">重新整理狀態</x:String>
+  <x:String x:Key="Text.Repository.Missing" xml:space="preserve">倉庫目錄不存在。</x:String>
+  <x:String x:Key="Text.Repository.Invalid" xml:space="preserve">所選路徑不是有效的 Git 倉庫。</x:String>
 </ResourceDictionary>

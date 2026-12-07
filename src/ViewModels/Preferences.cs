@@ -23,6 +23,11 @@ namespace SourceFork.ViewModels
                 _instance = Load();
                 _instance._isLoading = false;
 
+                // A missing/corrupt nested object should not crash startup later.
+                _instance.Layout ??= new LayoutInfo();
+                _instance.RepositoryNodes ??= [];
+                _instance.OpenRepositories ??= [];
+
                 _instance.PrepareGit();
                 _instance.PrepareShellOrTerminal();
                 _instance.PrepareExternalTools();
@@ -624,8 +629,10 @@ namespace SourceFork.ViewModels
             if (!RepositoryNodes.Contains(node))
                 RepositoryNodes.Add(node);
 
-            SortNodes(RepositoryNodes);
-
+            // Keep the serialized order: it is the backing store for the per-group
+            // "Custom" item sort. Groups that use a name/time sort are sorted for
+            // display by RepositoryListSorter, so sorting the list here as well only
+            // destroyed the user's drag order on every scan/clone.
             if (save)
                 Save();
         }
@@ -976,12 +983,21 @@ namespace SourceFork.ViewModels
             if (_isLoading || _isReadonly)
                 return;
 
-            var tmpfile = Path.Combine(Native.OS.BasicDirectories.ConfigDir, "preference_tmp.json");
-            var content = JsonSerializer.Serialize(this, JsonCodeGen.Default.Preferences);
-            File.WriteAllText(tmpfile, content);
+            try
+            {
+                var tmpfile = Path.Combine(Native.OS.BasicDirectories.ConfigDir, "preference_tmp.json");
+                var content = JsonSerializer.Serialize(this, JsonCodeGen.Default.Preferences);
+                File.WriteAllText(tmpfile, content);
 
-            var finalFile = Path.Combine(Native.OS.BasicDirectories.ConfigDir, "preference.json");
-            File.Move(tmpfile, finalFile, true);
+                var finalFile = Path.Combine(Native.OS.BasicDirectories.ConfigDir, "preference.json");
+                File.Move(tmpfile, finalFile, true);
+            }
+            catch (Exception e)
+            {
+                // A read-only config directory or a full disk must not crash the UI
+                // (or prevent the application from shutting down cleanly).
+                Console.Error.WriteLine($"Failed to save preferences: {e}");
+            }
         }
 
         private static Preferences Load()
@@ -997,8 +1013,20 @@ namespace SourceFork.ViewModels
                 pref.ReadLegacyWorkspaces(json);
                 return pref;
             }
-            catch
+            catch (Exception e)
             {
+                // Keep the broken file instead of silently overwriting the user's whole
+                // configuration on the next save.
+                try
+                {
+                    File.Copy(path, path + ".corrupt", true);
+                }
+                catch
+                {
+                    // Ignore: the original file is still untouched.
+                }
+
+                Console.Error.WriteLine($"Failed to load preferences: {e}");
                 return new Preferences();
             }
         }
@@ -1145,6 +1173,9 @@ namespace SourceFork.ViewModels
 
                 foreach (var node in nodes)
                 {
+                    if (node == null)
+                        continue;
+
                     if (node.IsRepository)
                     {
                         if (!string.IsNullOrEmpty(node.Id) && seen.Add(node.Id))
@@ -1183,12 +1214,12 @@ namespace SourceFork.ViewModels
                     });
                 }
             }
-
-            SortNodes(RepositoryNodes);
         }
 
         private void PrepareOpenRepositories()
         {
+            OpenRepositories ??= [];
+
             if (OpenRepositories.Count == 0)
             {
                 foreach (var repo in _legacyOpenRepositories)
@@ -1277,7 +1308,9 @@ namespace SourceFork.ViewModels
                 }
 
                 entry.Path = RepositoryScanner.NormalizePath(entry.Path);
-                entry.ScanFolder = RepositoryScanner.NormalizePath(entry.ScanFolder);
+                entry.ScanFolder = string.IsNullOrWhiteSpace(entry.ScanFolder)
+                    ? string.Empty
+                    : RepositoryScanner.NormalizePath(entry.ScanFolder);
 
                 var key = OperatingSystem.IsLinux() ? entry.Path : entry.Path.ToLowerInvariant();
                 if (!seen.Add(key) ||

@@ -33,12 +33,49 @@ namespace SourceFork.Views
 
         private void OnDataContextChanged(object sender, EventArgs e)
         {
+            AttachLauncher(DataContext as ViewModels.Launcher);
+            Dispatcher.UIThread.Post(ScrollToActiveRow, DispatcherPriority.Loaded);
+        }
+
+        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            base.OnAttachedToVisualTree(e);
+
+            // The Launcher is constructed before the view gets its DataContext, so the
+            // first ActiveRowChanged event is fired without any subscriber. Scroll once
+            // the list has containers to make the active repository visible on startup.
+            AttachLauncher(DataContext as ViewModels.Launcher);
+            Dispatcher.UIThread.Post(ScrollToActiveRow, DispatcherPriority.Loaded);
+        }
+
+        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            AttachLauncher(null);
+            base.OnDetachedFromVisualTree(e);
+        }
+
+        private void AttachLauncher(ViewModels.Launcher launcher)
+        {
+            if (ReferenceEquals(_launcher, launcher))
+                return;
+
             if (_launcher != null)
                 _launcher.ActiveRowChanged -= OnActiveRowChanged;
 
-            _launcher = DataContext as ViewModels.Launcher;
+            _launcher = launcher;
+
             if (_launcher != null)
                 _launcher.ActiveRowChanged += OnActiveRowChanged;
+        }
+
+        private void ScrollToActiveRow()
+        {
+            if (_launcher == null)
+                return;
+
+            var row = _launcher.VisiblePages.FirstOrDefault(x => x.Page == _launcher.ActivePage);
+            if (row != null && PagesList.ItemCount > 0)
+                PagesList.ScrollIntoView(row);
         }
 
         private void OnActiveRowChanged(ViewModels.RepositoryListRow row)
@@ -51,6 +88,24 @@ namespace SourceFork.Views
                 if (_launcher != null && _launcher.VisiblePages.Contains(row))
                     PagesList.ScrollIntoView(row);
             }, DispatcherPriority.Background);
+        }
+
+        private void OnClearSidebarFilter(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.Launcher launcher)
+                launcher.RepositoryFilter = string.Empty;
+
+            SidebarSearchBox.Focus();
+            e.Handled = true;
+        }
+
+        private void OnSidebarSearchKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Escape || DataContext is not ViewModels.Launcher launcher)
+                return;
+
+            launcher.RepositoryFilter = string.Empty;
+            e.Handled = true;
         }
 
         private void OnTagFilterMenu(object sender, RoutedEventArgs e)
@@ -85,7 +140,7 @@ namespace SourceFork.Views
                 foreach (var tag in tags)
                 {
                     var item = new MenuItem();
-                    item.Header = $"#{tag}";
+                    item.Header = $"#{tag}  ({launcher.GetTagRepositoryCount(tag)})";
                     if (launcher.IsTagFiltered(tag))
                         item.Icon = this.CreateMenuIcon("Icons.Check");
                     item.Click += (_, ev) =>
@@ -111,6 +166,19 @@ namespace SourceFork.Views
                 };
                 menu.Items.Add(clear);
             }
+
+            // Keep tag-group management reachable even when every group is hidden.
+            menu.Items.Add(new MenuItem() { Header = "-" });
+
+            var manage = new MenuItem();
+            manage.Header = App.Text("RepositorySort.ManageGroups");
+            manage.Icon = this.CreateMenuIcon("Icons.Tags");
+            manage.Click += async (_, ev) =>
+            {
+                await this.ShowDialogAsync(new ViewModels.ManageRepositoryGroups());
+                ev.Handled = true;
+            };
+            menu.Items.Add(manage);
 
             menu.Open(button);
             e.Handled = true;
@@ -474,17 +542,6 @@ namespace SourceFork.Views
                         ev.Handled = true;
                     };
                     menu.Items.Add(refresh);
-
-                    var copyPath = new MenuItem();
-                    copyPath.Header = App.Text("PageTabBar.Tab.CopyPath");
-                    copyPath.Icon = this.CreateMenuIcon("Icons.Copy");
-                    copyPath.Click += async (_, ev) =>
-                    {
-                        var dir = new DirectoryInfo(repo.FullPath);
-                        await this.CopyTextAsync(dir.FullName);
-                        ev.Handled = true;
-                    };
-                    menu.Items.Add(copyPath);
                 }
                 else
                 {
@@ -497,7 +554,67 @@ namespace SourceFork.Views
                         ev.Handled = true;
                     };
                     menu.Items.Add(open);
+
+                    var refreshStatus = new MenuItem();
+                    refreshStatus.Header = App.Text("Sidebar.RefreshStatus");
+                    refreshStatus.Icon = this.CreateMenuIcon("Icons.Loading");
+                    refreshStatus.Click += async (_, ev) =>
+                    {
+                        await node.UpdateStatusAsync(true, null);
+                        launcher.RefreshRepositoryFilters();
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(refreshStatus);
                 }
+
+                if (page != null)
+                {
+                    var close = new MenuItem();
+                    close.Header = App.Text("PageTabBar.Tab.Close");
+                    close.Icon = this.CreateMenuIcon("Icons.Close");
+                    close.Click += (_, ev) =>
+                    {
+                        launcher.CloseTab(page);
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(close);
+                }
+
+                menu.Items.Add(new MenuItem() { Header = "-" });
+
+                var explore = new MenuItem();
+                explore.Header = App.Text("Repository.Explore");
+                explore.Icon = this.CreateMenuIcon("Icons.Explore");
+                explore.Click += (_, ev) =>
+                {
+                    var target = Directory.Exists(node.Id) ? node.Id : Path.GetDirectoryName(node.Id);
+                    if (!string.IsNullOrEmpty(target))
+                        Native.OS.OpenInFileManager(target);
+
+                    ev.Handled = true;
+                };
+                menu.Items.Add(explore);
+
+                var terminal = new MenuItem();
+                terminal.Header = App.Text("Repository.Terminal");
+                terminal.Icon = this.CreateMenuIcon("Icons.Terminal");
+                terminal.IsEnabled = Directory.Exists(node.Id);
+                terminal.Click += (_, ev) =>
+                {
+                    node.OpenTerminal();
+                    ev.Handled = true;
+                };
+                menu.Items.Add(terminal);
+
+                var copyPath = new MenuItem();
+                copyPath.Header = App.Text("PageTabBar.Tab.CopyPath");
+                copyPath.Icon = this.CreateMenuIcon("Icons.Copy");
+                copyPath.Click += async (_, ev) =>
+                {
+                    await this.CopyTextAsync(node.Id);
+                    ev.Handled = true;
+                };
+                menu.Items.Add(copyPath);
 
                 var tags = new MenuItem();
                 tags.Header = App.Text("RepositoryTags.Edit");
@@ -510,6 +627,18 @@ namespace SourceFork.Views
                 menu.Items.Add(tags);
 
                 menu.Items.Add(new MenuItem() { Header = "-" });
+
+                var hide = new MenuItem();
+                hide.Header = App.Text("Sidebar.HideRepository");
+                hide.Icon = this.CreateMenuIcon("Icons.EyeClose");
+                hide.Click += (_, ev) =>
+                {
+                    // Keep the node recoverable through the hidden-repository list
+                    // instead of losing its tags/order immediately.
+                    launcher.RemoveRepositoryFromList(node, hide: true);
+                    ev.Handled = true;
+                };
+                menu.Items.Add(hide);
 
                 var remove = new MenuItem();
                 remove.Header = App.Text("Repository.RemoveFromList");

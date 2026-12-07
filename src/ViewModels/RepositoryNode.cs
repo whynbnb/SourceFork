@@ -55,7 +55,7 @@ namespace SourceFork.ViewModels
             get => _id;
             set
             {
-                var normalized = value.Replace('\\', '/').TrimEnd('/');
+                var normalized = (value ?? string.Empty).Replace('\\', '/').TrimEnd('/');
                 if (SetProperty(ref _id, normalized))
                     OnPropertyChanged(nameof(Name));
             }
@@ -178,7 +178,13 @@ namespace SourceFork.ViewModels
         public Models.RepositoryStatus Status
         {
             get => _status;
-            set => SetProperty(ref _status, value);
+            set
+            {
+                // Any writer (watcher, status poll, clone/open) invalidates earlier
+                // in-flight status queries so a slow `git status` cannot overwrite it.
+                Interlocked.Increment(ref _statusGeneration);
+                SetProperty(ref _status, value);
+            }
         }
 
         public void SetTags(IEnumerable<string> tags, string primary = null)
@@ -253,8 +259,21 @@ namespace SourceFork.ViewModels
 
         public void Open()
         {
+            var launcher = App.GetLauncher();
             if (Directory.Exists(_id))
-                App.GetLauncher().OpenRepositoryInTab(this, null);
+            {
+                launcher?.OpenRepositoryInTab(this, null);
+                return;
+            }
+
+            // Previously this returned silently, so clicking a moved/deleted repository
+            // looked like a broken entry. Tell the user what happened instead.
+            launcher?.ActivePage?.Notifications.Add(new Models.Notification
+            {
+                Group = _id,
+                Message = App.Text("Repository.Missing"),
+                IsError = true,
+            });
         }
 
         public EditRepositoryTags CreateTagEditor()
@@ -286,53 +305,110 @@ namespace SourceFork.ViewModels
             if (token is { IsCancellationRequested: true })
                 return;
 
-            if (!_isRepository || !Directory.Exists(_id))
+            // A node is polled from several places (startup, sidebar timer, Welcome,
+            // group expansion). Only let one query run at a time per repository.
+            bool acquired;
+            if (force)
             {
-                _lastUpdateStatus = DateTime.Now;
-                Status = null;
-                return;
+                await _statusGate.WaitAsync(token ?? CancellationToken.None).ConfigureAwait(false);
+                acquired = true;
+            }
+            else
+            {
+                acquired = _statusGate.Wait(0);
             }
 
-            if (!force)
+            if (!acquired)
+                return;
+
+            try
             {
-                var passed = DateTime.Now - _lastUpdateStatus;
-                if (passed.TotalSeconds < 10.0)
+                var generation = Volatile.Read(ref _statusGeneration);
+
+                if (!_isRepository || !Directory.Exists(_id))
+                {
+                    _lastUpdateStatus = DateTime.Now;
+                    _statusFailures = 0;
+                    await ApplyStatusAsync(null, generation).ConfigureAwait(false);
                     return;
-            }
-
-            _lastUpdateStatus = DateTime.Now;
-
-            var cached = Status;
-            var status = await new Commands.QueryRepositoryStatus(_id).GetResultAsync().ConfigureAwait(false);
-            if (status != null)
-            {
-                var cachedTime = cached?.LastCommitTime ?? 0;
-                if (cachedTime > 0 &&
-                    !string.IsNullOrEmpty(status.HeadSha) &&
-                    string.Equals(status.HeadSha, cached?.HeadSha, StringComparison.Ordinal))
-                {
-                    // HEAD did not move, so the cached commit time is still valid.
-                    status.LastCommitTime = cachedTime;
                 }
-                else
-                {
-                    status.LastCommitTime = await new Commands.QueryRepositoryLastCommitTime(_id)
-                        .GetResultAsync()
-                        .ConfigureAwait(false);
-                }
-            }
 
-            if (status == null)
+                if (!force)
+                {
+                    var passed = DateTime.Now - _lastUpdateStatus;
+                    if (passed.TotalSeconds < 10.0)
+                        return;
+                }
+
+                _lastUpdateStatus = DateTime.Now;
+
+                var cached = Status;
+                var status = await new Commands.QueryRepositoryStatus(_id).GetResultAsync().ConfigureAwait(false);
+                if (status != null)
+                {
+                    var cachedTime = cached?.LastCommitTime ?? 0;
+                    if (cachedTime > 0 &&
+                        !string.IsNullOrEmpty(status.HeadSha) &&
+                        string.Equals(status.HeadSha, cached?.HeadSha, StringComparison.Ordinal))
+                    {
+                        // HEAD did not move, so the cached commit time is still valid.
+                        status.LastCommitTime = cachedTime;
+                    }
+                    else
+                    {
+                        var latest = await new Commands.QueryRepositoryLastCommitTime(_id)
+                            .GetResultAsync()
+                            .ConfigureAwait(false);
+                        if (latest > 0)
+                            status.LastCommitTime = latest;
+                        else if (cachedTime > 0)
+                            status.LastCommitTime = cachedTime;
+                    }
+                }
+
+                if (status == null)
+                {
+                    // A transient failure (for example `index.lock` held during a commit or
+                    // checkout) must not wipe the status that is already displayed. Repeated
+                    // failures mean the repository is gone/corrupt, so stop showing a stale
+                    // branch forever.
+                    _statusFailures++;
+                    if (_statusFailures >= 3)
+                        await ApplyStatusAsync(null, generation).ConfigureAwait(false);
+                    return;
+                }
+
+                _statusFailures = 0;
+                await ApplyStatusAsync(status, generation).ConfigureAwait(false);
+            }
+            catch (Exception e)
             {
-                // A transient failure (for example `index.lock` held during a commit or
-                // checkout) must not wipe the status that is already displayed.
-                return;
+                _statusFailures++;
+                Console.Error.WriteLine($"Failed to refresh repository status for '{_id}': {e}");
+            }
+            finally
+            {
+                _statusGate.Release();
+            }
+        }
+
+        private async Task ApplyStatusAsync(Models.RepositoryStatus status, int generation)
+        {
+            void Apply()
+            {
+                // A watcher (or another refresh) already wrote a newer state while the
+                // `git status` process was running; discard this older result.
+                if (generation != Volatile.Read(ref _statusGeneration))
+                    return;
+
+                Status = status;
+                OnPropertyChanged(nameof(IsInvalid));
             }
 
             if (Dispatcher.UIThread.CheckAccess())
-                Status = status;
+                Apply();
             else
-                await Dispatcher.UIThread.InvokeAsync(() => Status = status);
+                await Dispatcher.UIThread.InvokeAsync(Apply);
         }
 
         public static async Task UpdateStatusesAsync(IEnumerable<RepositoryNode> nodes, bool force, CancellationToken? token)
@@ -343,17 +419,27 @@ namespace SourceFork.ViewModels
 
             // Keep the git processes off the UI thread; only the final status assignment is
             // marshaled back, so the bounded concurrency actually overlaps process startup.
-            using var throttle = new SemaphoreSlim(4);
+            // The limit is application-wide: startup, sidebar polling, Welcome and the
+            // scanner all share it instead of each starting its own batch of four.
             var tasks = pending.Select(async node =>
             {
-                await throttle.WaitAsync(token ?? CancellationToken.None).ConfigureAwait(false);
+                await _statusThrottle.WaitAsync(token ?? CancellationToken.None).ConfigureAwait(false);
                 try
                 {
                     await node.UpdateStatusAsync(force, token).ConfigureAwait(false);
                 }
+                catch (OperationCanceledException)
+                {
+                    // Expected when the view is unloaded or a scan is stopped.
+                }
+                catch (Exception e)
+                {
+                    // One malformed repository must not stop the rest of the batch.
+                    Console.Error.WriteLine($"Failed to update repository status: {e}");
+                }
                 finally
                 {
-                    throttle.Release();
+                    _statusThrottle.Release();
                 }
             });
 
@@ -469,6 +555,12 @@ namespace SourceFork.ViewModels
 
             return normalized;
         }
+
+        private static readonly SemaphoreSlim _statusThrottle = new(4, 4);
+
+        private readonly SemaphoreSlim _statusGate = new(1, 1);
+        private int _statusGeneration;
+        private int _statusFailures;
 
         private string _id = string.Empty;
         private bool _isRepository = false;

@@ -190,6 +190,19 @@ namespace SourceFork.Views
             // Register hotkeys for Windows/Linux (macOS has registered these keys in system menu bar)
             var isMacOS = OperatingSystem.IsMacOS();
             var cmdKey = isMacOS ? KeyModifiers.Meta : KeyModifiers.Control;
+
+            // The window-level shortcut used to close the whole application. With a single
+            // window and no visible tab strip this is too destructive; unload the current
+            // repository tab instead (the repository stays in the sidebar).
+            if (e.Key == Key.W && e.KeyModifiers == cmdKey)
+            {
+                if (vm.ActivePage is { Data: ViewModels.Repository } page)
+                    vm.CloseTab(page);
+
+                e.Handled = true;
+                return;
+            }
+
             if (!isMacOS)
             {
                 if (e is { KeyModifiers: KeyModifiers.Control, Key: Key.OemComma })
@@ -393,6 +406,7 @@ namespace SourceFork.Views
             base.OnClosed(e);
 
             _sidebarStatusTimer.Stop();
+            _importLeaveTimer?.Stop();
 
             if (!Design.IsDesignMode)
                 ViewModels.Preferences.Instance.Save();
@@ -447,6 +461,10 @@ namespace SourceFork.Views
 
             e.Handled = true;
 
+            // A pending DragLeave debounce must not end the session while the drop
+            // inspection runs; that used to make valid folder drops silently do nothing.
+            _importLeaveTimer?.Stop();
+
             var paths = e.DataTransfer.TryGetFiles()?
                 .Select(x => x.Path.LocalPath)
                 .Where(x => !string.IsNullOrWhiteSpace(x))
@@ -487,6 +505,8 @@ namespace SourceFork.Views
 
         private void OnCloseImportOverlay(object sender, RoutedEventArgs e)
         {
+            _importLeaveTimer?.Stop();
+
             if (DataContext is ViewModels.Launcher launcher)
                 launcher.ImportDrop.End();
 
@@ -507,6 +527,8 @@ namespace SourceFork.Views
                 return;
 
             e.Handled = true;
+
+            _importLeaveTimer?.Stop();
 
             var paths = launcher.ImportDrop.SelectedPaths;
             launcher.ImportDrop.End();

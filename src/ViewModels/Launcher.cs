@@ -86,9 +86,23 @@ namespace SourceFork.ViewModels
             set
             {
                 if (SetProperty(ref _repositoryFilter, value))
+                {
+                    OnPropertyChanged(nameof(HasRepositoryFilter));
                     RefreshVisiblePages();
+                }
             }
         }
+
+        public bool HasRepositoryFilter
+        {
+            get => !string.IsNullOrWhiteSpace(_repositoryFilter);
+        }
+
+        public bool HasMatchingRepositories
+        {
+            get;
+            private set;
+        } = true;
 
         public event Action<RepositoryListRow> ActiveRowChanged;
 
@@ -135,6 +149,7 @@ namespace SourceFork.ViewModels
                     .Where(x => x.IsRepository)
                     .ToArray();
                 await RepositoryNode.UpdateStatusesAsync(nodes, false, null);
+                RefreshVisiblePages();
             }, DispatcherPriority.Background);
         }
 
@@ -437,7 +452,7 @@ namespace SourceFork.ViewModels
                 ActivePage.Notifications.Add(new Models.Notification
                 {
                     Group = node.Id,
-                    Message = "Repository does NOT exist any more. Please remove it.",
+                    Message = App.Text("Repository.Missing"),
                     IsError = true,
                 });
                 return;
@@ -450,7 +465,7 @@ namespace SourceFork.ViewModels
                 ActivePage.Notifications.Add(new Models.Notification
                 {
                     Group = node.Id,
-                    Message = "Given path is not a valid git repository!",
+                    Message = App.Text("Repository.Invalid"),
                     IsError = true,
                 });
                 return;
@@ -471,6 +486,12 @@ namespace SourceFork.ViewModels
             {
                 page.Node = node;
                 page.Data = repo;
+
+                // Reusing an existing page (for example the Welcome page after a clone)
+                // does not change the Pages collection, so rebuild the sidebar rows
+                // explicitly. Otherwise the new row keeps Page == null and the active
+                // repository is neither highlighted nor bound to its dirty state.
+                RefreshVisiblePages();
             }
 
             repo.SyncNodeStatus();
@@ -502,7 +523,7 @@ namespace SourceFork.ViewModels
                 ownerPage.Notifications.Add(new Models.Notification
                 {
                     Group = ownerPage.Node.Id,
-                    Message = "Repository path does NOT exist. Please check the path.",
+                    Message = App.Text("Repository.Missing"),
                     IsError = true,
                 });
 
@@ -516,7 +537,7 @@ namespace SourceFork.ViewModels
                 ownerPage.Notifications.Add(new Models.Notification
                 {
                     Group = ownerPage.Node.Id,
-                    Message = "Given path is not a valid git repository!",
+                    Message = App.Text("Repository.Invalid"),
                     IsError = true,
                 });
                 return;
@@ -575,6 +596,10 @@ namespace SourceFork.ViewModels
                 var desired = RepositoryListSorter.Build(repositories,
                     node => pagesByNode.TryGetValue(node.Id, out var page) ? page : null).ToList();
                 RepositoryListSorter.Sync(VisiblePages, desired);
+
+                HasMatchingRepositories = repositories.Count > 0;
+                OnPropertyChanged(nameof(HasMatchingRepositories));
+                OnPropertyChanged(nameof(HasRepositoryFilter));
             }
             finally
             {
@@ -740,6 +765,12 @@ namespace SourceFork.ViewModels
             return tags;
         }
 
+        public int GetTagRepositoryCount(string tag)
+        {
+            return Preferences.Instance.RepositoryNodes.Count(x =>
+                x.IsRepository && x.Tags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase)));
+        }
+
         public bool IsTagFiltered(string tag)
         {
             return _tagFilters.Any(x => x.Equals(tag, StringComparison.OrdinalIgnoreCase));
@@ -802,7 +833,14 @@ namespace SourceFork.ViewModels
                     .ToArray();
 
                 if (nodes.Length > 0)
+                {
                     await RepositoryNode.UpdateStatusesAsync(nodes, force, null);
+
+                    // Status changes can move rows for the "UpdatedTime" sort and change
+                    // the badges/counts on collapsed group headers. Rebuild lazily so the
+                    // visible list does not lag a whole polling interval behind.
+                    RefreshVisiblePages();
+                }
             }
             finally
             {

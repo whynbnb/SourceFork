@@ -69,15 +69,15 @@ namespace SourceFork.ViewModels
                     ? App.Text("RepositoryTags.NoPrimary")
                     : $"#{displayNames[key]}";
                 var collapsed = !ignoreSidebarState && prefs.IsRepositoryGroupCollapsed(key);
-                rows.Add(new RepositoryGroupRow(key, name, collapsed));
+                var group = groups[key];
+                rows.Add(new RepositoryGroupRow(key, name, collapsed, group.Count));
 
                 if (collapsed)
                     continue;
 
-                var group = groups[key];
                 var itemSort = prefs.GetRepositoryGroupItemSort(key);
                 Sort(group,
-                    itemSort?.Mode ?? Models.RepositorySortMode.Custom,
+                    itemSort?.Mode ?? Models.RepositorySortMode.Name,
                     itemSort?.Descending ?? false);
 
                 foreach (var node in group)

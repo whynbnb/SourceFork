@@ -46,7 +46,7 @@ namespace SourceFork.Views
         {
             var prefs = ViewModels.Preferences.Instance;
             var current = prefs.GetRepositoryGroupItemSort(groupKey);
-            var mode = current?.Mode ?? Models.RepositorySortMode.Custom;
+            var mode = current?.Mode ?? Models.RepositorySortMode.Name;
             var descending = current?.Descending ?? false;
 
             var menu = new MenuItem() { Header = App.Text("RepositorySort.GroupItems") };

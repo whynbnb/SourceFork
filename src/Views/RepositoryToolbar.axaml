@@ -10,7 +10,7 @@
              x:DataType="vm:Repository">
   <UserControl.Resources>
     <DataTemplate x:Key="ToolbarActionTemplate" DataType="vm:RepositoryToolbarAction">
-      <Panel>
+      <Panel IsVisible="{Binding IsVisible}">
         <Button Classes="icon_button"
                 Width="32"
                 IsVisible="{Binding !IsToggle}"

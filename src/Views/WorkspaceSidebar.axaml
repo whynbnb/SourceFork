@@ -40,20 +40,31 @@
               Background="{DynamicResource Brush.Contents}"
               BorderThickness="1"
               CornerRadius="6">
-        <Grid ColumnDefinitions="Auto,*">
+        <Grid ColumnDefinitions="Auto,*,Auto">
           <Path Grid.Column="0"
                 Width="12" Height="12"
                 Margin="8,0,0,0"
                 VerticalAlignment="Center"
                 Data="{StaticResource Icons.Search}"
                 Fill="{DynamicResource Brush.FG2}"/>
-          <TextBox Grid.Column="1"
-                   Margin="4,0,6,0"
+          <TextBox x:Name="SidebarSearchBox"
+                   Grid.Column="1"
+                   Margin="4,0,2,0"
                    Padding="0"
                    VerticalAlignment="Center"
                    Classes="no_border no_background"
                    PlaceholderText="{DynamicResource Text.Welcome.Search}"
+                   KeyDown="OnSidebarSearchKeyDown"
                    Text="{Binding RepositoryFilter, Mode=TwoWay}"/>
+          <Button Grid.Column="2"
+                  Classes="icon_button"
+                  Width="20" Height="20"
+                  Margin="0,0,4,0"
+                  VerticalAlignment="Center"
+                  IsVisible="{Binding RepositoryFilter, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                  Click="OnClearSidebarFilter">
+            <Path Width="11" Height="11" Data="{StaticResource Icons.Clear}" Fill="{DynamicResource Brush.FG1}"/>
+          </Button>
         </Grid>
       </Border>
 
@@ -150,13 +161,22 @@
                   IsVisible="{Binding IsCollapsed}"
                   RenderTransformOrigin="50%,50%"
                   RenderTransform="rotate(270deg)"/>
-            <TextBlock Grid.Column="1"
-                       VerticalAlignment="Center"
-                       FontSize="11"
-                       FontWeight="Bold"
-                       Foreground="{DynamicResource Brush.FG2}"
-                       Text="{Binding GroupName}"
-                       TextTrimming="CharacterEllipsis"/>
+            <StackPanel Grid.Column="1"
+                        Orientation="Horizontal"
+                        VerticalAlignment="Center"
+                        ClipToBounds="True">
+              <TextBlock VerticalAlignment="Center"
+                         FontSize="11"
+                         FontWeight="Bold"
+                         Foreground="{DynamicResource Brush.FG2}"
+                         Text="{Binding GroupName}"
+                         TextTrimming="CharacterEllipsis"/>
+              <TextBlock Margin="6,0,0,0"
+                         VerticalAlignment="Center"
+                         FontSize="10"
+                         Foreground="{DynamicResource Brush.FG2}"
+                         Text="{Binding CountText}"/>
+            </StackPanel>
             <ToolTip.Tip>
               <Panel>
                 <TextBlock Text="{DynamicResource Text.RepositorySort.CollapseGroup}" IsVisible="{Binding IsExpanded}"/>
@@ -180,6 +200,9 @@
                   <TextBlock Text="{Binding DirtyState, Converter={x:Static c:DirtyStateConverters.ToDesc}}"
                              IsVisible="{Binding IsDirty}"
                              Foreground="{DynamicResource Brush.FG2}"/>
+                  <TextBlock Text="{DynamicResource Text.Sidebar.InvalidRepository}"
+                             IsVisible="{Binding Node.IsInvalid}"
+                             Foreground="Orange"/>
                 </StackPanel>
               </ToolTip.Tip>
 
@@ -188,12 +211,14 @@
                     RowDefinitions="Auto,Auto,Auto"
                     VerticalAlignment="Center"
                     ClipToBounds="True">
-                <Grid Grid.Row="0" ColumnDefinitions="Auto,*">
+                <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
                   <Panel Grid.Column="0" Width="14" VerticalAlignment="Center">
+                    <!-- Blue dot: there are commits to pull/push. Local changes are already
+                         shown by the count badge in the status line below. -->
                     <Ellipse Width="8" Height="8"
                              HorizontalAlignment="Left" VerticalAlignment="Center"
-                             IsVisible="{Binding IsDirty}"
-                             Fill="{Binding DirtyState, Converter={x:Static c:DirtyStateConverters.ToBrush}}"/>
+                             IsVisible="{Binding HasPendingSync}"
+                             Fill="{DynamicResource Brush.Badge.Behind}"/>
                   </Panel>
                   <TextBlock Grid.Column="1"
                              FontSize="{Binding Source={x:Static vm:Preferences.Instance}, Path=DefaultFontSize, Converter={x:Static c:DoubleConverters.Decrease}}"
@@ -203,6 +228,13 @@
                          FontSize="10"
                          Foreground="{DynamicResource Brush.FG2}"/>
                   </TextBlock>
+                  <Path Grid.Column="2"
+                        Width="11" Height="11"
+                        Margin="4,0,0,0"
+                        VerticalAlignment="Center"
+                        Data="{StaticResource Icons.Error}"
+                        Fill="Orange"
+                        IsVisible="{Binding Node.IsInvalid}"/>
                 </Grid>
                 <TextBlock Grid.Row="1"
                            Margin="14,0,0,0"
@@ -274,6 +306,24 @@
         </DataTemplate>
       </ListBox.DataTemplates>
     </ListBox>
+
+      <Panel Margin="12,48,12,0"
+             VerticalAlignment="Top"
+             IsHitTestVisible="False"
+             IsVisible="{Binding !HasMatchingRepositories}">
+        <TextBlock Text="{DynamicResource Text.Sidebar.NoRepositories}"
+                   IsVisible="{Binding !HasRepositoryFilter}"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   FontSize="11"
+                   Foreground="{DynamicResource Brush.FG2}"/>
+        <TextBlock Text="{DynamicResource Text.Sidebar.NoMatches}"
+                   IsVisible="{Binding HasRepositoryFilter}"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   FontSize="11"
+                   Foreground="{DynamicResource Brush.FG2}"/>
+      </Panel>
 
       <Canvas x:Name="DropIndicatorLayer" IsHitTestVisible="False">
         <Border x:Name="DropIndicator"

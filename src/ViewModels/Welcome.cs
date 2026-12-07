@@ -167,9 +167,22 @@ namespace SourceFork.ViewModels
             try
             {
                 // Rows can be rebuilt by tag changes, sorting or scanning while statuses update.
+                // Repositories that are open in a tab are maintained by their watcher; polling
+                // them here can overwrite a newer watcher state with an older `git status`.
+                var openIds = new HashSet<string>(StringComparer.Ordinal);
+                var launcher = App.GetLauncher();
+                if (launcher != null)
+                {
+                    foreach (var page in launcher.Pages)
+                    {
+                        if (page.Data is Repository)
+                            openIds.Add(page.Node.Id);
+                    }
+                }
+
                 var nodes = Rows
                     .Select(x => x.Node)
-                    .Where(x => x != null)
+                    .Where(x => x != null && !openIds.Contains(x.Id))
                     .ToArray();
                 await RepositoryNode.UpdateStatusesAsync(nodes, force, token);
             }
@@ -226,9 +239,10 @@ namespace SourceFork.ViewModels
                         Models.SafeDirectories.TryGetSafeDirectoryValue(root, result.StdErr, out var safeDirectory))
                     {
                         page.Popup = new TrustRepository(page.Node.Id, root, result.StdErr, safeDirectory, false);
-                        break;
                     }
 
+                    // Do not abort the whole batch: the remaining paths may be trusted
+                    // repositories and importing them should still succeed.
                     continue;
                 }
 

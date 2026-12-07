@@ -125,10 +125,15 @@ namespace SourceFork.Commands
             }
 
             var rs = new Result() { IsSuccess = true };
-            rs.StdOut = proc.StandardOutput.ReadToEnd();
-            rs.StdErr = proc.StandardError.ReadToEnd();
+
+            // Drain both pipes concurrently. Reading stdout to the end first can deadlock
+            // when the process fills the stderr pipe buffer before it exits.
+            var stdout = proc.StandardOutput.ReadToEndAsync();
+            var stderr = proc.StandardError.ReadToEndAsync();
             proc.WaitForExit();
 
+            rs.StdOut = stdout.GetAwaiter().GetResult();
+            rs.StdErr = stderr.GetAwaiter().GetResult();
             rs.IsSuccess = proc.ExitCode == 0;
             return rs;
         }

@@ -197,10 +197,11 @@ namespace SourceFork.Views
             var menu = new ContextMenu();
             menu.Placement = PlacementMode.BottomEdgeAlignedLeft;
 
-            foreach (var action in actions)
+            foreach (var action in actions.Where(x => x.IsVisible))
             {
                 var item = new MenuItem();
                 item.Header = action.Tooltip;
+                item.IsEnabled = action.IsEnabled;
                 item.Icon = this.CreateMenuIcon(action.IconKey);
                 item.Click += async (_, ev) =>
                 {

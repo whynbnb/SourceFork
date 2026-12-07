@@ -39,12 +39,36 @@ namespace SourceFork.ViewModels
 
         public Models.DirtyState DirtyState
         {
-            get => Page?.DirtyState ?? Models.DirtyState.None;
+            get
+            {
+                var state = Page?.DirtyState ?? Models.DirtyState.None;
+                var status = Node?.Status;
+                if (status != null)
+                {
+                    if (status.LocalChanges > 0)
+                        state |= Models.DirtyState.HasLocalChanges;
+                    if (status.IsTrackingStatusVisible)
+                        state |= Models.DirtyState.HasPendingPullOrPush;
+                }
+
+                return state;
+            }
         }
 
         public bool IsDirty
         {
             get => DirtyState != Models.DirtyState.None;
+        }
+
+        public bool HasPendingSync
+        {
+            get
+            {
+                if (Page?.DirtyState.HasFlag(Models.DirtyState.HasPendingPullOrPush) == true)
+                    return true;
+
+                return Node?.Status is { } status && status.IsTrackingStatusVisible;
+            }
         }
 
         public bool HasUpdatedText
@@ -93,7 +117,12 @@ namespace SourceFork.ViewModels
         private void OnNodePropertyChanged(object sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(RepositoryNode.Status))
+            {
                 RefreshUpdated();
+                OnPropertyChanged(nameof(DirtyState));
+                OnPropertyChanged(nameof(IsDirty));
+                OnPropertyChanged(nameof(HasPendingSync));
+            }
         }
 
         private void OnPagePropertyChanged(object sender, PropertyChangedEventArgs e)
@@ -102,6 +131,7 @@ namespace SourceFork.ViewModels
             {
                 OnPropertyChanged(nameof(DirtyState));
                 OnPropertyChanged(nameof(IsDirty));
+                OnPropertyChanged(nameof(HasPendingSync));
             }
         }
 
@@ -155,10 +185,22 @@ namespace SourceFork.ViewModels
             get => !_isExpanded;
         }
 
-        public RepositoryGroupRow(string groupKey, string groupName, bool isCollapsed)
+        public int Count
+        {
+            get;
+        }
+
+        public string CountText
+        {
+            get;
+        }
+
+        public RepositoryGroupRow(string groupKey, string groupName, bool isCollapsed, int count)
             : base(groupName)
         {
             GroupKey = groupKey;
+            Count = count;
+            CountText = $"({count})";
             _isExpanded = !isCollapsed;
         }
 
