@@ -14,14 +14,19 @@ namespace SourceFork.Native
     [SupportedOSPlatform("linux")]
     internal class Linux : OS.IBackend
     {
+        // Keep the Wayland app id, the X11 WM_CLASS and the installed desktop file
+        // (StartupWMClass in build/resources/_common/applications/sourcefork.desktop)
+        // in sync, otherwise the compositor cannot associate the window with the launcher.
+        private const string AppId = "me.whynbnb.SourceFork";
+
         [DllImport("libc", SetLastError = true)]
         private static extern int kill(int pid, int sig);
 
         public void SetupApp(AppBuilder builder)
         {
-            builder.With(new WaylandPlatformOptions() { AppId = "me.whynbnb.SourceFork" });
+            builder.With(new WaylandPlatformOptions() { AppId = AppId });
             builder.UseWaylandWithFallback();
-            builder.With(new X11PlatformOptions() { EnableIme = true });
+            builder.With(new X11PlatformOptions() { EnableIme = true, WmClass = AppId });
         }
 
         public void SetupWindow(Window window)

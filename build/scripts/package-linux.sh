@@ -61,8 +61,10 @@ package_deb() {
     cp -a "$source/." "$stage/opt/sourcefork/"
     copy_license "$stage/usr/share/doc/sourcefork"
     ln -s ../opt/sourcefork/SourceFork "$stage/usr/bin/sourcefork"
+    # The desktop file name must match the Wayland app id, otherwise KWin cannot
+    # find the icon and the task manager shows a second, generic entry.
     install -m 644 "$ROOT/build/resources/_common/applications/sourcefork.desktop" \
-        "$stage/usr/share/applications/sourcefork.desktop"
+        "$stage/usr/share/applications/me.whynbnb.SourceFork.desktop"
     install -m 644 "$ROOT/build/resources/_common/icons/sourcefork.png" \
         "$stage/usr/share/icons/hicolor/256x256/apps/sourcefork.png"
     install -m 755 "$ROOT/build/resources/deb/DEBIAN/postinst" "$stage/DEBIAN/postinst"

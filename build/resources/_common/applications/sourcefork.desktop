@@ -3,6 +3,7 @@ Name=SourceFork
 Comment=Open-source & Free Git GUI Client
 Exec=sourcefork %u
 Icon=sourcefork
+StartupWMClass=me.whynbnb.SourceFork
 Terminal=false
 Type=Application
 Categories=Development
